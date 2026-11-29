@@ -272,9 +272,11 @@ def _install_aihealth(session: nox.Session) -> None:
 
 
 def _component_scores(session: nox.Session) -> dict[str, float]:
-    """One project scan; a component score is the LoC-weighted mean of its files, as ai-health does.
+    """One project scan; a component score is the LoC-weighted mean of its files.
 
-    Scanning a sub-directory instead would make ``[[overrides]]`` paths (e.g. ``tests/*``) miss.
+    Same formula as ai-health's project score, applied to the file scores of a whole-repo scan:
+    scanning a sub-directory would make ``[[overrides]]`` paths (e.g. ``tests/*``) miss, and
+    duplicates across components count here.
     """
     out = session.run("aihealth", "scan", ".", "--config", AIHEALTH_CONFIG, "--format", "json", silent=True)
     files = json.loads(str(out))["files"]

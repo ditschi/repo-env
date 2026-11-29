@@ -23,14 +23,13 @@ required.
 nox -s code-health                                  # delta: working tree (incl. untracked) vs HEAD
 nox -s code-health -- delta --base origin/main      # all changes of a branch
 nox -s code-health -- delta --format json           # machine-readable, for agents
-nox -s code-health -- scan src --format markdown    # report for one component
+nox -s code-health -- scan src --format markdown    # report for src (scan tests via `scan .`: overrides are relative to the scanned dir)
 nox -s code-health -- scan . --report               # full report in AI-HEALTH.md
 nox -s code-health-components                       # component scores (repo/src/tests): merge-base vs working tree
 ```
 
 The nox sessions pass the matching `--config` to `scan` and `delta`: without it, `aihealth scan <dir>`
-would read `<dir>/.aihealth.toml` and silently fall back to the defaults, and tests use their own
-config. ai-health needs Python ≥ 3.11, so the session runs on 3.12.
+would read `<dir>/.aihealth.toml` and silently fall back to the defaults. ai-health needs Python ≥ 3.11, so the session runs on 3.12.
 Its version is pinned to a commit in exactly one place: the `code-health` dependency group in
 `pyproject.toml`, locked in `uv.lock`.
 
@@ -118,8 +117,6 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 ### 1. Messumfang: was zählt, was nicht, mit Begründung
 
 - **ai-health bewertet** alle von ihm unterstützten Dateien im Repo: Python unter `src/` und `tests/`, dazu `noxfile.py`, `vulture_whitelist.py` und `docs/assets/casts/*.py` (Shell-Skripte gibt es derzeit keine). Stand: 144 Dateien mit 9 885 Codezeilen, davon 72 Testdateien. Tests zählen mit, weil Agents sie genauso ändern wie Produktivcode.
-- **Ausgenommen sind:**
-  - die ai-health-Default-Excludes, also generierte Dateien und Build-Ordner.
 - **Eine Konfiguration** (`.aihealth.toml`) mit `[[overrides]]` für `tests/*`: Primitive Obsession ist in Tests aus (Q18.1).
 - **Ausgenommen:** die ai-health-Default-Excludes und `.claude/*` (vendorte Agent-Skills).
 - **Komponenten** für den Score-Vergleich: `.` (ganzes Repo), `src` und `tests`, berechnet aus einem einzigen `scan .`.
@@ -182,7 +179,7 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 
 | Komponente | `main` vor der Einführung | nach Welle 1 (#34) | nach Welle 2 |
 |---|---|---|---|
-| Produktivcode (`.`, ohne Tests) | 7.47 | 8.77 | **10.00** |
+| Produktivcode (ohne Tests; damals eigene Config) | 7.47 | 8.77 | **10.00** |
 | `src` | 7.32 | 8.69 | **10.00** |
 | `tests` | 6.47 | 9.95 | **10.00** |
 
@@ -228,6 +225,6 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 ### Verbliebene eigene Logik (und warum)
 
 - **`nox -s code-health`:** installiert die gepinnte Gruppe und reicht an `aihealth` durch. Einzige Zutat: `--config` für `scan`/`delta`, weil ai-health sonst bei Unterordnern still auf die Defaults zurückfällt.
-- **`nox -s code-health-components`** (rund 35 Zeilen): ai-health vergleicht Dateien (`delta`), aber keine Komponenten-Scores zweier Commits. Der vom Owner beschlossene Komponenten-Vergleich (Q6) braucht deshalb einen Export der Basis und je einen `scan . --format json`; die Komponenten-Scores sind der LOC-gewichtete Mittelwert ihrer Dateien (wie bei ai-health), damit die `[[overrides]]` greifen.
+- **`nox -s code-health-components`** (rund 35 Zeilen): ai-health vergleicht Dateien (`delta`), aber keine Komponenten-Scores zweier Commits. Der vom Owner beschlossene Komponenten-Vergleich (Q6) braucht deshalb einen Export der Basis und je einen `scan . --format json`; die Komponenten-Scores sind der LOC-gewichtete Mittelwert ihrer Dateien (dieselbe Formel wie ai-health, aber auf den Datei-Scores eines Gesamt-Scans, damit die `[[overrides]]` greifen; Duplikate zwischen Komponenten zählen dadurch mit).
 - **CI:** `git merge-base` in der Shell. Im `pull_request`-Checkout (Merge-Commit) entspricht das der Basis-Spitze; der Ausdruck bleibt aber auch bei anderen Checkouts und lokal korrekt (ein Branch hinter `main` bekommt keine fremden Änderungen angerechnet).
 - **pre-commit:** ein pygrep-Hook (nur eine Regex, kein Code) für die Begründung bei Suppressions.
