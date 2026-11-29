@@ -38,7 +38,6 @@ CI uses **3.12** for integration — the same primary version as lint, types, an
 | `duplicates` | pylint R0801 | 3.12 | Duplicate code blocks |
 | `cyclic_imports` | pylint R0401 | 3.12 | Circular import detection |
 | `code-health` | ai-health (profile strict, `.aihealth.toml`; PR CI steps, local default) | 3.12 | Code health report + `delta` gate vs merge-base ([details](code-health.md)) |
-| `code-health-tests` | ai-health (`tests/.aihealth.toml`, Primitive Obsession off) | 3.12 | Same as `code-health` for `tests/` |
 | `code-health-components` | ai-health | 3.12 | Component scores (repo, src, tests) must not drop vs merge-base |
 | `docs` | mkdocs build --strict | 3.12 | Docs build with zero warnings |
 
