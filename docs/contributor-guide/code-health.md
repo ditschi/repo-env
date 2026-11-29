@@ -25,7 +25,6 @@ nox -s code-health -- delta --base origin/main      # all changes of a branch
 nox -s code-health -- delta --format json           # machine-readable, for agents
 nox -s code-health -- scan src --format markdown    # report for one component
 nox -s code-health -- scan . --report               # full report in AI-HEALTH.md
-nox -s code-health-tests                            # the same for tests/ (tests/.aihealth.toml), default `delta tests`
 nox -s code-health-components                       # component scores (repo/src/tests): merge-base vs working tree
 ```
 
@@ -35,13 +34,12 @@ config. ai-health needs Python ≥ 3.11, so the session runs on 3.12.
 Its version is pinned to a commit in exactly one place: the `code-health` dependency group in
 `pyproject.toml`, locked in `uv.lock`.
 
-## Profile "strict" (`.aihealth.toml`, `tests/.aihealth.toml`)
+## Profile "strict" (`.aihealth.toml`)
 
-Production code uses `.aihealth.toml` (profile confirmed by the owner, Q15); it excludes `tests/`.
-Test code uses `tests/.aihealth.toml`: the same profile, but **Primitive Obsession is off**
-(`weights.primitive_obsession = 0`, owner decision Q18.1). ai-health has no config inheritance, so
-the shared values must be kept in sync in both files. All keys not listed use the ai-health
-defaults of the pinned release.
+One config for the whole repo (profile confirmed by the owner, Q15). An `[[overrides]]` table
+turns **Primitive Obsession off for `tests/*`** (owner decision Q18.1). Override paths are relative
+to the scanned root, so always scan `.` (scanning `tests` directly would miss the override). All
+keys not listed use the ai-health defaults of the pinned release.
 
 | Key | Value | Default | Meaning |
 |---|---|---|---|
@@ -51,17 +49,17 @@ defaults of the pinned release.
 | `score.symbol_cap` | 4 | 4 | |
 | `score.density_loc` | 100000 | 300 | large files are not relieved through finding density |
 | `delta.tolerance` | 0.0 | 0.1 | any degradation fails the gate |
-| `scan.exclude` (`.aihealth.toml`) | `tests/*` | – | tests are scored with `tests/.aihealth.toml` |
-| `weights.primitive_obsession` (`tests/.aihealth.toml`) | 0 | 0.75 | Primitive Obsession off in tests |
+| `scan.exclude` | `.claude/*` | – | vendored agent skills are not repo code |
+| `[[overrides]]` `tests/*`: `weights.primitive_obsession` | 0 | 0.75 | Primitive Obsession off in tests |
 
 ## Gate
 
 | Where | Command | Fails when |
 |---|---|---|
-| pre-commit `code-health`, `code-health-tests` | `aihealth delta --config .aihealth.toml --staged`, `… --config tests/.aihealth.toml --staged tests` | a staged file got worse, or a new file has a finding |
-| PR CI, quality job | `delta --base "$(git merge-base origin/<base> HEAD)" --head HEAD` (once per config) | same, for the whole PR |
+| pre-commit `code-health` | `aihealth delta --config .aihealth.toml --staged` | a staged file got worse, or a new file has a finding |
+| PR CI, quality job | `delta --base "$(git merge-base origin/<base> HEAD)" --head HEAD` | same, for the whole PR |
 | PR CI, quality job | `nox -s code-health-components -- origin/<base>` | the project score of `.`, `src` or `tests` drops |
-| PR CI, job summary | `scan . …` and `scan tests …` | report only |
+| PR CI, job summary | `scan . --format markdown` | report only |
 
 The CI checks against the **merge-base**, so changes that landed on `main` later are not counted
 against the branch. The tree-sitter grammars (~30 MB, `~/.cache/tree-sitter-language-pack`) are
@@ -119,17 +117,18 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 
 ### 1. Messumfang: was zählt, was nicht, mit Begründung
 
-- **ai-health bewertet** alle von ihm unterstützten Dateien im Repo: Python unter `src/` und `tests/`, dazu `noxfile.py`, `vulture_whitelist.py` und `docs/assets/casts/*.py` (Shell-Skripte gibt es derzeit keine). Stand: 70 Dateien mit 5 104 Codezeilen ohne Tests, 72 Testdateien mit 4 655 Codezeilen. Tests zählen mit, weil Agents sie genauso ändern wie Produktivcode.
+- **ai-health bewertet** alle von ihm unterstützten Dateien im Repo: Python unter `src/` und `tests/`, dazu `noxfile.py`, `vulture_whitelist.py` und `docs/assets/casts/*.py` (Shell-Skripte gibt es derzeit keine). Stand: 144 Dateien mit 9 885 Codezeilen, davon 72 Testdateien. Tests zählen mit, weil Agents sie genauso ändern wie Produktivcode.
 - **Ausgenommen sind:**
-  - nur die ai-health-Default-Excludes, also generierte Dateien und Build-Ordner.
-- **Zwei Konfigurationen:** Produktivcode mit `.aihealth.toml` (ohne `tests/`), Tests mit `tests/.aihealth.toml` (gleiches Profil, Primitive Obsession aus, Q18.1).
-- **Komponenten** für den Score-Vergleich: `.` (alles außer `tests/`), `src` und `tests`.
+  - die ai-health-Default-Excludes, also generierte Dateien und Build-Ordner.
+- **Eine Konfiguration** (`.aihealth.toml`) mit `[[overrides]]` für `tests/*`: Primitive Obsession ist in Tests aus (Q18.1).
+- **Ausgenommen:** die ai-health-Default-Excludes und `.claude/*` (vendorte Agent-Skills).
+- **Komponenten** für den Score-Vergleich: `.` (ganzes Repo), `src` und `tests`, berechnet aus einem einzigen `scan .`.
 
 ### 2. Tools und Versionen, je Sprache
 
 | Tool | Version | Rolle |
 |---|---|---|
-| ai-health | 0.4.0, gepinnt auf Commit `033d186` | **einzige Quelle** für Smells und Score (tree-sitter-basiert, Python ≥ 3.11) |
+| ai-health | 0.7.2, gepinnt auf Commit `1c233dd` | **einzige Quelle** für Smells und Score (tree-sitter-basiert, Python ≥ 3.11) |
 | ruff | 0.15.x | einziger Linter und Formatter (E/W/F/I und `ruff format`); keine Strukturregeln |
 | pylint | 4.0.x | nur R0801 (Duplikate, auslaufend) und R0401 (zyklische Importe), kein Score-Gate |
 
@@ -148,7 +147,7 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 
 - **ai-health, Profil strict** (vom Owner bestätigt):
   - eigene Werte: large_file 600, primitive_obsession 0.3, decay 8, symbol_cap 4, density_loc 100000, delta.tolerance 0;
-  - in Tests (`tests/.aihealth.toml`) zusätzlich `weights.primitive_obsession = 0` (Q18.1); ohne Config-Vererbung stehen die gemeinsamen Werte in beiden Dateien;
+  - in Tests per `[[overrides]]` (`paths = ["tests/*"]`) zusätzlich `weights.primitive_obsession = 0` (Q18.1);
   - ai-health-Defaults für den Rest: Methode > 70 Zeilen, CC > 9, kognitive Komplexität > 15, Verschachtelung ≥ 4, Bumpy Road ≥ 2 Bumps, Argumente > 4, Complex Conditional ≥ 2 Operatoren, LCOM4 ≥ 3, Duplikate ab 6 Zeilen bzw. 50 Tokens.
 - **Formel ai-health:**
   - Je Smell wird `weight × severity` aufsummiert, mit einem Deckel je Symbol (`symbol_cap`).
@@ -159,7 +158,6 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 ### 5. Bedienung: Befehl, Ausgabeformat, --changed-Modus, Laufzeit
 
 - **Befehl:** `nox -s code-health`. Die Session installiert die gepinnte Version und reicht Argumente an `aihealth` durch (Default `delta`); einzige Zutat ist `--config` für `scan`/`delta`.
-- **Tests:** `nox -s code-health-tests` (gleiche Session mit `tests/.aihealth.toml`, Default `delta tests`).
 - **Komponenten-Vergleich:** `nox -s code-health-components`.
 - **Ausgabe:** Text, Markdown oder JSON (`--format`); `scan . --report` erzeugt einen vollständigen Bericht.
 - **Nur geänderte Dateien:** `delta` (Working Tree gegen HEAD), `delta --staged` (pre-commit) oder `delta --base <ref> --head HEAD` (CI).
@@ -169,8 +167,8 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 ### 6. Gate: Hook, CI, Ratchet und Baseline, Suppressions
 
 - **pre-commit:**
-  - `aihealth delta --staged`, je einmal pro Config (Toleranz 0; neue Dateien dürfen keinen Fund haben);
-  - pygrep-Hook für die Begründung bei Suppressions.
+  - `aihealth delta --staged` (Toleranz 0; neue Dateien dürfen keinen Fund haben);
+  - pygrep-Hook für die Begründung bei Suppressions (ai-health ≥ 0.7 meldet unbekannte Smell-Namen selbst, erzwingt aber keine Begründung).
 - **CI (PR-Quality-Job):**
   - `delta` gegen die Merge-Base;
   - Komponenten-Score von Merge-Base und Arbeitsstand (in der CI identisch mit dem PR-Head); kein Score von `.`, `src` oder `tests` darf sinken;
@@ -186,7 +184,7 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 |---|---|---|---|
 | Produktivcode (`.`, ohne Tests) | 7.47 | 8.77 | **10.00** |
 | `src` | 7.32 | 8.69 | **10.00** |
-| `tests` (`tests/.aihealth.toml`) | 6.47 | 9.95 | **10.00** |
+| `tests` | 6.47 | 9.95 | **10.00** |
 
 - **Alle Dateien stehen bei 10.00**, es gibt keine Funde mehr. Schlechteste Datei: keine.
 - **Welle 1 (Tests)** und **Welle 2 (`src`)** sind abgeschlossen. Echt behoben wurden alle komplexen Methoden, Bedingungen, Verschachtelungen und Duplikate.
@@ -213,7 +211,7 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 - **Schwierig:**
   - **Eigener Checker:** Er war Aufwand, der mit ai-health überflüssig wurde, und widersprach ai-health bei Test-Assertions. Er ist wieder entfernt; besser gleich ein vorhandenes Werkzeug wählen.
   - **Werkzeug-Abhängigkeit:** Refactorings, die für den eigenen Checker gemacht wurden, waren unter ai-health teils schlechter. Beispiele: zusammengefasste Assertions erzeugten neue Duplikate, und ausgelagerte Helfer trieben die Primitive-Obsession-Quote über die Mindestzahl von 10 Parametern. Man sollte sich deshalb früh auf ein Werkzeug festlegen.
-  - **Stille Fallstricke:** Ohne `--config` fällt `scan <unterordner>` still auf die Defaults zurück, und eine Suppression ohne ` -- ` greift still nicht.
+  - **Stille Fallstricke:** Ohne `--config` fällt `scan <unterordner>` still auf die Defaults zurück. `[[overrides]]`-Pfade gelten relativ zum gescannten Verzeichnis, also immer `scan .`. Eine Suppression ohne ` -- ` greift nicht; seit 0.7 meldet ai-health das immerhin.
   - **pytest-Fixtures:** ai-health zählt sie als Argumente. Abhilfe ist `@pytest.mark.usefixtures` für Fixtures, die nur Seiteneffekte haben.
   - **Metrik-Gaming durch Agents:** Agents umgehen Metriken gern, etwa mit `**kwargs` oder Alias-Tricks. Ein Review bleibt nötig.
 - **Übertragbar:**
@@ -225,11 +223,11 @@ Fix findings instead of suppressing them. The output lists every new or worsened
   - eine Quelle je Smell, also die Strukturregeln der Linter aus.
 - **Projektspezifisch:**
   - Suppressions für typer-CLI-Module;
-  - pfadgefilterte PR-Jobs: beide `.aihealth.toml` stehen im Filter.
+  - pfadgefilterte PR-Jobs: `.aihealth.toml` steht im Filter.
 
 ### Verbliebene eigene Logik (und warum)
 
-- **`nox -s code-health` / `code-health-tests`:** dieselbe Funktion mit der jeweiligen Config; installiert die gepinnte Gruppe und reicht an `aihealth` durch. Einzige Zutat: `--config` für `scan`/`delta`, weil ai-health sonst bei Unterordnern still auf die Defaults zurückfällt.
-- **`nox -s code-health-components`** (rund 35 Zeilen): ai-health vergleicht Dateien (`delta`), aber keine Komponenten-Scores zweier Commits. Der vom Owner beschlossene Komponenten-Vergleich (Q6) braucht deshalb einen Export der Basis und zwei `scan --format json`.
+- **`nox -s code-health`:** installiert die gepinnte Gruppe und reicht an `aihealth` durch. Einzige Zutat: `--config` für `scan`/`delta`, weil ai-health sonst bei Unterordnern still auf die Defaults zurückfällt.
+- **`nox -s code-health-components`** (rund 35 Zeilen): ai-health vergleicht Dateien (`delta`), aber keine Komponenten-Scores zweier Commits. Der vom Owner beschlossene Komponenten-Vergleich (Q6) braucht deshalb einen Export der Basis und je einen `scan . --format json`; die Komponenten-Scores sind der LOC-gewichtete Mittelwert ihrer Dateien (wie bei ai-health), damit die `[[overrides]]` greifen.
 - **CI:** `git merge-base` in der Shell. Im `pull_request`-Checkout (Merge-Commit) entspricht das der Basis-Spitze; der Ausdruck bleibt aber auch bei anderen Checkouts und lokal korrekt (ein Branch hinter `main` bekommt keine fremden Änderungen angerechnet).
 - **pre-commit:** ein pygrep-Hook (nur eine Regex, kein Code) für die Begründung bei Suppressions.

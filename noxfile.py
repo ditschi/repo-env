@@ -22,10 +22,9 @@ PYTHON_VERSIONS = ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
 PACKAGE = "repoenv"
 SRC = "src/repoenv"
 _ROOT = os.path.dirname(os.path.abspath(__file__))
-AIHEALTH_CONFIG = os.path.join(_ROOT, ".aihealth.toml")  # production code (excludes tests/)
-AIHEALTH_TESTS_CONFIG = os.path.join(_ROOT, "tests", ".aihealth.toml")  # tests: Primitive Obsession off
+AIHEALTH_CONFIG = os.path.join(_ROOT, ".aihealth.toml")
 # Components whose ai-health project score must not drop between merge-base and HEAD.
-AIHEALTH_COMPONENTS = {".": AIHEALTH_CONFIG, "src": AIHEALTH_CONFIG, "tests": AIHEALTH_TESTS_CONFIG}
+AIHEALTH_COMPONENTS = (".", "src", "tests")
 GENERATED_VERSION_FILE = "src/repoenv/_version.py"
 
 
@@ -77,7 +76,7 @@ _CI_DEFAULT = [
 ]
 # Locally the ai-health delta (working tree vs HEAD) is useful; on a clean CI checkout it checks
 # nothing, so CI runs the code-health gate as explicit PR steps instead (.github/workflows/pr.yml).
-_LOCAL_DEFAULT = ["format", *_CI_DEFAULT, "code-health", "code-health-tests"]
+_LOCAL_DEFAULT = ["format", *_CI_DEFAULT, "code-health"]
 nox.options.sessions = _CI_DEFAULT if is_ci() else _LOCAL_DEFAULT
 
 
@@ -244,30 +243,20 @@ def cyclic_imports(session: nox.Session) -> None:
     session.run("pylint", "--disable=all", "--enable=R0401", SRC)
 
 
-def _run_aihealth(session: nox.Session, config: str, default: list[str]) -> None:
-    _install_aihealth(session)
-    command, *rest = session.posargs or default
-    # Explicit --config: `scan <subdir>` would otherwise read <subdir>/.aihealth.toml (silently
-    # falling back to defaults), and tests use their own config. Other subcommands reject it.
-    options = ("--config", config) if command in ("scan", "delta") else ()
-    session.run("aihealth", command, *options, *rest)
-
-
 @nox.session(name="code-health", python=CI_PYTHON, tags=["quality"])
 def code_health(session: nox.Session) -> None:
-    """Run ai-health on production code (``.aihealth.toml``); arguments go straight to ``aihealth``.
+    """Run ai-health (``.aihealth.toml``); arguments go straight to ``aihealth``.
 
     Default: ``delta`` (working tree vs HEAD). Examples: ``nox -s code-health -- scan .``,
     ``nox -s code-health -- delta --base origin/main --format json``.
     See docs/contributor-guide/code-health.md.
     """
-    _run_aihealth(session, AIHEALTH_CONFIG, ["delta"])
-
-
-@nox.session(name="code-health-tests", python=CI_PYTHON, tags=["quality"])
-def code_health_tests(session: nox.Session) -> None:
-    """Run ai-health on tests/ (``tests/.aihealth.toml``); default: ``delta tests``."""
-    _run_aihealth(session, AIHEALTH_TESTS_CONFIG, ["delta", "tests"])
+    _install_aihealth(session)
+    command, *rest = session.posargs or ["delta"]
+    # Explicit --config: `scan <subdir>` would otherwise read <subdir>/.aihealth.toml and silently
+    # fall back to defaults. Other subcommands reject the option.
+    options = ("--config", AIHEALTH_CONFIG) if command in ("scan", "delta") else ()
+    session.run("aihealth", command, *options, *rest)
 
 
 def _install_aihealth(session: nox.Session) -> None:
@@ -283,10 +272,17 @@ def _install_aihealth(session: nox.Session) -> None:
 
 
 def _component_scores(session: nox.Session) -> dict[str, float]:
+    """One project scan; a component score is the LoC-weighted mean of its files, as ai-health does.
+
+    Scanning a sub-directory instead would make ``[[overrides]]`` paths (e.g. ``tests/*``) miss.
+    """
+    out = session.run("aihealth", "scan", ".", "--config", AIHEALTH_CONFIG, "--format", "json", silent=True)
+    files = json.loads(str(out))["files"]
     scores = {}
-    for component, config in AIHEALTH_COMPONENTS.items():
-        out = session.run("aihealth", "scan", component, "--config", config, "--format", "json", silent=True)
-        scores[component] = json.loads(str(out))["score"]
+    for component in AIHEALTH_COMPONENTS:
+        part = [f for f in files if component == "." or f["path"].startswith(f"{component}/")]
+        loc = sum(f["loc"] for f in part)
+        scores[component] = round(sum(f["score"] * f["loc"] for f in part) / loc, 2) if loc else 10.0
     return scores
 
 
