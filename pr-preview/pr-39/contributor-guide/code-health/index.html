@@ -1223,13 +1223,12 @@ required.</p>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>nox<span class="w"> </span>-s<span class="w"> </span>code-health<span class="w">                                  </span><span class="c1"># delta: working tree (incl. untracked) vs HEAD</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>nox<span class="w"> </span>-s<span class="w"> </span>code-health<span class="w"> </span>--<span class="w"> </span>delta<span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w">      </span><span class="c1"># all changes of a branch</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>nox<span class="w"> </span>-s<span class="w"> </span>code-health<span class="w"> </span>--<span class="w"> </span>delta<span class="w"> </span>--format<span class="w"> </span>json<span class="w">           </span><span class="c1"># machine-readable, for agents</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>nox<span class="w"> </span>-s<span class="w"> </span>code-health<span class="w"> </span>--<span class="w"> </span>scan<span class="w"> </span>src<span class="w"> </span>--format<span class="w"> </span>markdown<span class="w">    </span><span class="c1"># report for one component</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>nox<span class="w"> </span>-s<span class="w"> </span>code-health<span class="w"> </span>--<span class="w"> </span>scan<span class="w"> </span>src<span class="w"> </span>--format<span class="w"> </span>markdown<span class="w">    </span><span class="c1"># report for src (scan tests via `scan .`: overrides are relative to the scanned dir)</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>nox<span class="w"> </span>-s<span class="w"> </span>code-health<span class="w"> </span>--<span class="w"> </span>scan<span class="w"> </span>.<span class="w"> </span>--report<span class="w">               </span><span class="c1"># full report in AI-HEALTH.md</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>nox<span class="w"> </span>-s<span class="w"> </span>code-health-components<span class="w">                       </span><span class="c1"># component scores (repo/src/tests): merge-base vs working tree</span>
 </span></code></pre></div>
 <p>The nox sessions pass the matching <code>--config</code> to <code>scan</code> and <code>delta</code>: without it, <code>aihealth scan &lt;dir&gt;</code>
-would read <code>&lt;dir&gt;/.aihealth.toml</code> and silently fall back to the defaults, and tests use their own
-config. ai-health needs Python ≥ 3.11, so the session runs on 3.12.
+would read <code>&lt;dir&gt;/.aihealth.toml</code> and silently fall back to the defaults. ai-health needs Python ≥ 3.11, so the session runs on 3.12.
 Its version is pinned to a commit in exactly one place: the <code>code-health</code> dependency group in
 <code>pyproject.toml</code>, locked in <code>uv.lock</code>.</p>
 <h2 id="profile-strict-aihealthtoml">Profile "strict" (<code>.aihealth.toml</code>)<a class="headerlink" href="#profile-strict-aihealthtoml" title="Permanent link">&para;</a></h2>
@@ -1417,8 +1416,6 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 <h3 id="1-messumfang-was-zahlt-was-nicht-mit-begrundung">1. Messumfang: was zählt, was nicht, mit Begründung<a class="headerlink" href="#1-messumfang-was-zahlt-was-nicht-mit-begrundung" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>ai-health bewertet</strong> alle von ihm unterstützten Dateien im Repo: Python unter <code>src/</code> und <code>tests/</code>, dazu <code>noxfile.py</code>, <code>vulture_whitelist.py</code> und <code>docs/assets/casts/*.py</code> (Shell-Skripte gibt es derzeit keine). Stand: 144 Dateien mit 9 885 Codezeilen, davon 72 Testdateien. Tests zählen mit, weil Agents sie genauso ändern wie Produktivcode.</li>
-<li><strong>Ausgenommen sind:</strong></li>
-<li>die ai-health-Default-Excludes, also generierte Dateien und Build-Ordner.</li>
 <li><strong>Eine Konfiguration</strong> (<code>.aihealth.toml</code>) mit <code>[[overrides]]</code> für <code>tests/*</code>: Primitive Obsession ist in Tests aus (Q18.1).</li>
 <li><strong>Ausgenommen:</strong> die ai-health-Default-Excludes und <code>.claude/*</code> (vendorte Agent-Skills).</li>
 <li><strong>Komponenten</strong> für den Score-Vergleich: <code>.</code> (ganzes Repo), <code>src</code> und <code>tests</code>, berechnet aus einem einzigen <code>scan .</code>.</li>
@@ -1509,7 +1506,7 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 </thead>
 <tbody>
 <tr>
-<td>Produktivcode (<code>.</code>, ohne Tests)</td>
+<td>Produktivcode (ohne Tests; damals eigene Config)</td>
 <td>7.47</td>
 <td>8.77</td>
 <td><strong>10.00</strong></td>
@@ -1571,7 +1568,7 @@ Fix findings instead of suppressing them. The output lists every new or worsened
 <h3 id="verbliebene-eigene-logik-und-warum">Verbliebene eigene Logik (und warum)<a class="headerlink" href="#verbliebene-eigene-logik-und-warum" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong><code>nox -s code-health</code>:</strong> installiert die gepinnte Gruppe und reicht an <code>aihealth</code> durch. Einzige Zutat: <code>--config</code> für <code>scan</code>/<code>delta</code>, weil ai-health sonst bei Unterordnern still auf die Defaults zurückfällt.</li>
-<li><strong><code>nox -s code-health-components</code></strong> (rund 35 Zeilen): ai-health vergleicht Dateien (<code>delta</code>), aber keine Komponenten-Scores zweier Commits. Der vom Owner beschlossene Komponenten-Vergleich (Q6) braucht deshalb einen Export der Basis und je einen <code>scan . --format json</code>; die Komponenten-Scores sind der LOC-gewichtete Mittelwert ihrer Dateien (wie bei ai-health), damit die <code>[[overrides]]</code> greifen.</li>
+<li><strong><code>nox -s code-health-components</code></strong> (rund 35 Zeilen): ai-health vergleicht Dateien (<code>delta</code>), aber keine Komponenten-Scores zweier Commits. Der vom Owner beschlossene Komponenten-Vergleich (Q6) braucht deshalb einen Export der Basis und je einen <code>scan . --format json</code>; die Komponenten-Scores sind der LOC-gewichtete Mittelwert ihrer Dateien (dieselbe Formel wie ai-health, aber auf den Datei-Scores eines Gesamt-Scans, damit die <code>[[overrides]]</code> greifen; Duplikate zwischen Komponenten zählen dadurch mit).</li>
 <li><strong>CI:</strong> <code>git merge-base</code> in der Shell. Im <code>pull_request</code>-Checkout (Merge-Commit) entspricht das der Basis-Spitze; der Ausdruck bleibt aber auch bei anderen Checkouts und lokal korrekt (ein Branch hinter <code>main</code> bekommt keine fremden Änderungen angerechnet).</li>
 <li><strong>pre-commit:</strong> ein pygrep-Hook (nur eine Regex, kein Code) für die Begründung bei Suppressions.</li>
 </ul>
